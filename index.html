@@ -1,96 +1,475 @@
-
 <!DOCTYPE html>
-2
 <html lang="en">
-3
 <head>
-4
     <meta charset="UTF-8">
-5
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-6
     <title>Sudoku Game</title>
-7
     <style>
-8
         * {
-9
             margin: 0;
-10
             padding: 0;
-11
             box-sizing: border-box;
-12
         }
-13
-​
-14
+
         body {
-15
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-16
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-17
             display: flex;
-18
             justify-content: center;
-19
             align-items: center;
-20
             min-height: 100vh;
-21
             padding: 20px;
-22
         }
-23
-​
-24
+
         .container {
-25
             background: white;
-26
             border-radius: 20px;
-27
             padding: 30px;
-28
             box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-29
             max-width: 600px;
-30
         }
-31
-​
-32
+
         h1 {
-33
             text-align: center;
-34
             color: #667eea;
-35
             margin-bottom: 20px;
-36
             font-size: 2.5em;
-37
         }
-38
-​
-39
+
         .controls {
-40
             display: flex;
-41
             gap: 10px;
-42
             margin-bottom: 20px;
-43
             flex-wrap: wrap;
-44
             justify-content: center;
-45
         }
 
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: all 0.3s;
+            text-transform: uppercase;
+        }
 
+        .level-btn {
+            background: #667eea;
+            color: white;
+        }
 
+        .level-btn:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
 
+        .level-btn.active {
+            background: #764ba2;
+        }
 
-Hide Ads
+        .action-btn {
+            background: #48bb78;
+            color: white;
+        }
+
+        .action-btn:hover {
+            background: #38a169;
+            transform: translateY(-2px);
+        }
+
+        .reset-btn {
+            background: #f56565;
+            color: white;
+        }
+
+        .reset-btn:hover {
+            background: #e53e3e;
+        }
+
+        .sudoku-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            gap: 0;
+            margin: 20px auto;
+            width: fit-content;
+            border: 3px solid #2d3748;
+            background: #2d3748;
+        }
+
+        .cell {
+            width: 50px;
+            height: 50px;
+            border: 1px solid #cbd5e0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            font-weight: 600;
+            background: white;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .cell:hover:not(.fixed) {
+            background: #edf2f7;
+        }
+
+        .cell.fixed {
+            background: #e2e8f0;
+            color: #2d3748;
+            cursor: default;
+        }
+
+        .cell.selected {
+            background: #bee3f8;
+        }
+
+        .cell.error {
+            background: #fed7d7;
+            color: #e53e3e;
+        }
+
+        .cell.correct {
+            background: #c6f6d5;
+            color: #38a169;
+        }
+
+        .cell:nth-child(3n):not(:nth-child(9n)) {
+            border-right: 2px solid #2d3748;
+        }
+
+        .cell:nth-child(n+19):nth-child(-n+27),
+        .cell:nth-child(n+46):nth-child(-n+54) {
+            border-bottom: 2px solid #2d3748;
+        }
+
+        input {
+            border: none;
+            background: transparent;
+            text-align: center;
+            width: 100%;
+            height: 100%;
+            font-size: 20px;
+            font-weight: 600;
+            outline: none;
+        }
+
+        .message {
+            text-align: center;
+            margin-top: 15px;
+            font-size: 18px;
+            font-weight: 600;
+            min-height: 30px;
+        }
+
+        .message.success {
+            color: #38a169;
+        }
+
+        .message.error {
+            color: #e53e3e;
+        }
+
+        .timer {
+            text-align: center;
+            font-size: 24px;
+            font-weight: 600;
+            color: #667eea;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Sudoku</h1>
+        
+        <div class="timer" id="timer">00:00</div>
+        
+        <div class="controls">
+            <button class="level-btn active" onclick="setLevel('easy')">Easy</button>
+            <button class="level-btn" onclick="setLevel('medium')">Medium</button>
+            <button class="level-btn" onclick="setLevel('hard')">Hard</button>
+            <button class="action-btn" onclick="newGame()">New Game</button>
+            <button class="action-btn" onclick="checkSolution()">Check</button>
+            <button class="reset-btn" onclick="resetGame()">Reset</button>
+        </div>
+
+        <div class="sudoku-grid" id="grid"></div>
+        
+        <div class="message" id="message"></div>
+    </div>
+
+    <script>
+        let currentLevel = 'easy';
+        let solution = [];
+        let puzzle = [];
+        let userGrid = [];
+        let selectedCell = null;
+        let timerInterval = null;
+        let seconds = 0;
+
+        const difficulties = {
+            easy: 40,
+            medium: 50,
+            hard: 60
+        };
+
+        function startTimer() {
+            stopTimer();
+            seconds = 0;
+            updateTimerDisplay();
+            timerInterval = setInterval(() => {
+                seconds++;
+                updateTimerDisplay();
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+        }
+
+        function updateTimerDisplay() {
+            const mins = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const secs = (seconds % 60).toString().padStart(2, '0');
+            document.getElementById('timer').textContent = `${mins}:${secs}`;
+        }
+
+        function setLevel(level) {
+            currentLevel = level;
+            document.querySelectorAll('.level-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+            newGame();
+        }
+
+        function generateSolution() {
+            solution = Array(9).fill().map(() => Array(9).fill(0));
+            fillGrid(solution);
+            return solution;
+        }
+
+        function fillGrid(grid) {
+            const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+            
+            for (let row = 0; row < 9; row++) {
+                for (let col = 0; col < 9; col++) {
+                    if (grid[row][col] === 0) {
+                        shuffle(numbers);
+                        for (let num of numbers) {
+                            if (isValid(grid, row, col, num)) {
+                                grid[row][col] = num;
+                                if (fillGrid(grid)) {
+                                    return true;
+                                }
+                                grid[row][col] = 0;
+                            }
+                        }
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        function isValid(grid, row, col, num) {
+            for (let i = 0; i < 9; i++) {
+                if (grid[row][i] === num || grid[i][col] === num) {
+                    return false;
+                }
+            }
+
+            const boxRow = Math.floor(row / 3) * 3;
+            const boxCol = Math.floor(col / 3) * 3;
+            for (let i = 0; i < 3; i++) {
+                for (let j = 0; j < 3; j++) {
+                    if (grid[boxRow + i][boxCol + j] === num) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        function createPuzzle() {
+            puzzle = solution.map(row => [...row]);
+            const cellsToRemove = difficulties[currentLevel];
+            let removed = 0;
+
+            while (removed < cellsToRemove) {
+                const row = Math.floor(Math.random() * 9);
+                const col = Math.floor(Math.random() * 9);
+                if (puzzle[row][col] !== 0) {
+                    puzzle[row][col] = 0;
+                    removed++;
+                }
+            }
+            
+            userGrid = puzzle.map(row => [...row]);
+        }
+
+        function renderGrid() {
+            const grid = document.getElementById('grid');
+            grid.innerHTML = '';
+
+            for (let row = 0; row < 9; row++) {
+                for (let col = 0; col < 9; col++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.row = row;
+                    cell.dataset.col = col;
+
+                    if (puzzle[row][col] !== 0) {
+                        cell.textContent = puzzle[row][col];
+                        cell.classList.add('fixed');
+                    } else {
+                        const input = document.createElement('input');
+                        input.type = 'text';
+                        input.maxLength = 1;
+                        input.addEventListener('input', handleInput);
+                        input.addEventListener('keydown', handleKeydown);
+                        cell.appendChild(input);
+                    }
+
+                    cell.addEventListener('click', () => selectCell(cell));
+                    grid.appendChild(cell);
+                }
+            }
+        }
+
+        function selectCell(cell) {
+            if (selectedCell) {
+                selectedCell.classList.remove('selected');
+            }
+            selectedCell = cell;
+            cell.classList.add('selected');
+            const input = cell.querySelector('input');
+            if (input) {
+                input.focus();
+            }
+        }
+
+        function handleInput(e) {
+            const value = e.target.value;
+            if (!/^[1-9]$/.test(value)) {
+                e.target.value = '';
+                return;
+            }
+
+            const cell = e.target.parentElement;
+            const row = parseInt(cell.dataset.row);
+            const col = parseInt(cell.dataset.col);
+            userGrid[row][col] = parseInt(value);
+
+            cell.classList.remove('error', 'correct');
+            if (parseInt(value) !== solution[row][col]) {
+                cell.classList.add('error');
+            }
+        }
+
+        function handleKeydown(e) {
+            if (!selectedCell) return;
+
+            const row = parseInt(selectedCell.dataset.row);
+            const col = parseInt(selectedCell.dataset.col);
+            let newRow = row;
+            let newCol = col;
+
+            switch(e.key) {
+                case 'ArrowUp':
+                    newRow = Math.max(0, row - 1);
+                    e.preventDefault();
+                    break;
+                case 'ArrowDown':
+                    newRow = Math.min(8, row + 1);
+                    e.preventDefault();
+                    break;
+                case 'ArrowLeft':
+                    newCol = Math.max(0, col - 1);
+                    e.preventDefault();
+                    break;
+                case 'ArrowRight':
+                    newCol = Math.min(8, col + 1);
+                    e.preventDefault();
+                    break;
+            }
+
+            if (newRow !== row || newCol !== col) {
+                const cells = document.querySelectorAll('.cell');
+                const newCell = cells[newRow * 9 + newCol];
+                selectCell(newCell);
+            }
+        }
+
+        function checkSolution() {
+            let correct = true;
+            const cells = document.querySelectorAll('.cell');
+
+            cells.forEach(cell => {
+                cell.classList.remove('error', 'correct');
+            });
+
+            for (let row = 0; row < 9; row++) {
+                for (let col = 0; col < 9; col++) {
+                    if (userGrid[row][col] === 0) {
+                        correct = false;
+                    } else if (userGrid[row][col] !== solution[row][col]) {
+                        correct = false;
+                        const cell = cells[row * 9 + col];
+                        cell.classList.add('error');
+                    }
+                }
+            }
+
+            const message = document.getElementById('message');
+            if (correct) {
+                stopTimer();
+                message.textContent = '🎉 Congratulations! You solved it!';
+                message.className = 'message success';
+                cells.forEach(cell => {
+                    if (!cell.classList.contains('fixed')) {
+                        cell.classList.add('correct');
+                    }
+                });
+            } else {
+                message.textContent = '❌ Not quite right. Keep trying!';
+                message.className = 'message error';
+                setTimeout(() => {
+                    message.textContent = '';
+                    message.className = 'message';
+                }, 3000);
+            }
+        }
+
+        function newGame() {
+            document.getElementById('message').textContent = '';
+            generateSolution();
+            createPuzzle();
+            renderGrid();
+            startTimer();
+        }
+
+        function resetGame() {
+            userGrid = puzzle.map(row => [...row]);
+            renderGrid();
+            document.getElementById('message').textContent = '';
+            startTimer();
+        }
+
+        newGame();
+    </script>
+</body>
+</html> 
